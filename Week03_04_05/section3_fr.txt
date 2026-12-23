@@ -1,0 +1,363 @@
+=== PAGE 8 ===
+SRS — Smart Queue and Service Appointment System  ·  Trang 8 / 32 
+3. Yêu cầu chức năng 
+Mỗi yêu cầu có mã dạng FR-<nhóm>-<số>. Từ “phải” thể hiện yêu cầu bắt buộc. Mã trạng thái HTTP nêu 
+kèm là hành vi hiện hành của API. 
+3.1 Xác thực và quản lý phiên (FR-AUTH) 
+3.1.1 Đăng nhập bằng mật khẩu 
+FR-AUTH-01. Hệ thống phải cho phép đăng nhập bằng email và mật khẩu qua POST /api/auth/login, có 
+thể kèm vai trò mong muốn và tùy chọn “ghi nhớ đăng nhập”. 
+FR-AUTH-02. Hệ thống phải từ chối đăng nhập khi thiếu email hoặc mật khẩu (400), khi sai thông tin đăng 
+nhập (401, thông báo chung không tiết lộ email có tồn tại hay không), khi tài khoản bị vô hiệu hóa (403) 
+và khi vai trò đã chọn không khớp tài khoản (403). 
+FR-AUTH-03. Hệ thống phải trả về 503 khi mất kết nối cơ sở dữ liệu và 500 khi chưa cấu hình 
+JWT_SECRET, kèm thông báo rõ nguyên nhân. 
+FR-AUTH-04. Mật khẩu phải được so sánh bằng bcrypt; hệ thống không bao giờ trả về trường mật khẩu 
+trong phản hồi. 
+FR-AUTH-05. Sau khi đăng nhập thành công, hệ thống phải phát hành JWT ký HS256 chứa id, email, vai 
+trò, sessionVersion và phương thức xác thực, với thời hạn 8 giờ hoặc 7 ngày nếu người dùng chọn “ghi 
+nhớ đăng nhập”. 
+3.1.2 Đăng nhập Google cho sinh viên 
+FR-AUTH-06. Hệ thống phải cung cấp đăng nhập Google chỉ dành cho tài khoản sinh viên đang hoạt động, 
+qua chuỗi endpoint GET /api/auth/google (khởi tạo), GET /api/auth/google/callback (nhận kết quả) và 
+POST /api/auth/google/exchange (đổi mã lấy JWT). 
+FR-AUTH-07. Luồng OAuth phải dùng state và PKCE (code_challenge S256), lưu giao dịch tạm trong 
+collection oauthtransactions với thời hạn 10 phút cho state và 60 giây cho mã đổi token, kèm cookie 
+httpOnly/SameSite=Lax giới hạn đường dẫn /api/auth/google. 
+FR-AUTH-08. Hệ thống không được đưa token của Google hoặc JWT của ứng dụng vào URL chuyển 
+hướng; chỉ mã đổi token dùng một lần được truyền qua fragment. 
+FR-AUTH-09. Khi state không hợp lệ, người dùng từ chối cấp quyền hoặc nhà cung cấp lỗi, hệ thống phải 
+chuyển về trang callback của frontend kèm mã lỗi tương ứng (invalid_state, access_denied, 
+google_failed). 
+FR-AUTH-10. Đổi mã phải bị từ chối (401) nếu mã đã dùng, đã hết hạn hoặc sessionVersion của tài khoản 
+đã thay đổi; và bị từ chối (403) nếu tài khoản không phải sinh viên đang hoạt động. 
+FR-AUTH-11. GET /api/auth/google/status phải cho biết tính năng đã được cấu hình hay chưa và origin 
+frontend mong đợi, mà không gọi sang Google để xác thực thông tin. 
+3.1.3 Phiên làm việc và thu hồi phiên 
+FR-AUTH-12. GET /api/auth/session phải xác thực token hiện tại và trả về thông tin người dùng đã chuẩn 
+hóa, kèm tiêu đề Cache-Control: no-store. 
+
+
+=== PAGE 9 ===
+SRS — Smart Queue and Service Appointment System  ·  Trang 9 / 32 
+FR-AUTH-13. Mọi API nghiệp vụ phải yêu cầu Bearer JWT hợp lệ, kiểm tra vai trò, trạng thái hoạt động và 
+sessionVersion từ cơ sở dữ liệu ở từng yêu cầu. 
+FR-AUTH-14. Khi quản trị viên đổi hồ sơ, vai trò, trạng thái hoặc đặt lại mật khẩu của tài khoản, hệ thống 
+phải tăng sessionVersion để vô hiệu hóa toàn bộ phiên cũ, kể cả khi mở lại tài khoản. 
+3.1.4 Yêu cầu cấp lại mật khẩu 
+FR-AUTH-15. Hệ thống phải cho phép sinh viên và nhân viên gửi yêu cầu cấp lại mật khẩu qua POST 
+/api/auth/forgot-password với email hợp lệ (tối đa 254 ký tự) và ghi chú tối đa 500 ký tự. 
+FR-AUTH-16. Phản hồi phải luôn là 202 với thông báo trung lập, không cho biết email có tồn tại hay 
+không; yêu cầu chỉ được ghi nhận khi tài khoản thuộc vai trò hợp lệ, đang hoạt động, không có yêu cầu 
+nào đang chờ và lần yêu cầu trước đã quá 15 phút. 
+FR-AUTH-17. Endpoint này phải được bảo vệ bằng cơ chế giới hạn tần suất (recoveryLimiter) ở tầng 
+middleware. 
+FR-AUTH-18. Hệ thống không gửi mật khẩu qua email; mật khẩu mới do quản trị viên đặt và trao trực tiếp 
+sau khi xác minh danh tính (xem FR-ADM-09). 
+3.2 Danh mục phòng ban và dịch vụ (FR-DEP) 
+FR-DEP-01. Hệ thống phải công khai danh sách phòng ban chưa lưu trữ qua GET /api/departments, sắp 
+xếp theo tên, kèm tên tiếng Việt, mô tả, danh sách dịch vụ, thời lượng từng dịch vụ, vị trí, giờ làm việc và 
+các thiết lập đặt lịch. 
+FR-DEP-02. Mỗi phòng ban phải có trạng thái hàng đợi là open, paused hoặc closed; closed khi phòng ban 
+không hoạt động, hàng đợi chưa mở hoặc đã qua giờ đóng cửa cuối cùng của ngày (giờ Việt Nam); paused 
+khi hàng đợi bị tạm dừng. 
+FR-DEP-03. Phản hồi phải kèm số sinh viên đang chờ (waitingCount) được tính từ dữ liệu vé đã lưu. 
+FR-DEP-04. Giờ làm việc phải theo định dạng “HH:mm - HH:mm”, nhiều ca cách nhau bằng ký tự “|”; khi 
+để trống, hệ thống dùng mặc định 07:30 - 11:30 | 13:00 - 16:30. Giờ sai định dạng hoặc các ca chồng 
+nhau không tạo ra khung giờ đặt lịch nào. 
+FR-DEP-05. GET /api/departments/:departmentId phải trả về chi tiết một phòng ban, 400 nếu định danh 
+không hợp lệ, 404 nếu không tồn tại và 503 khi mất kết nối cơ sở dữ liệu. 
+FR-DEP-06. Các trường estimatedWait và activeCounters phải trả về null thay vì số liệu suy đoán, vì hệ 
+thống chưa quản lý quầy phục vụ và chưa đo thời gian phục vụ thực tế. 
+3.3 Lấy số và theo dõi hàng đợi của sinh viên (FR-QUE) 
+FR-QUE-01. Toàn bộ endpoint hàng đợi phải yêu cầu Bearer JWT của tài khoản sinh viên đang hoạt động. 
+FR-QUE-02. POST /api/queue phải cho phép sinh viên lấy số với departmentId, danh sách tên dịch vụ (từ 
+1 đến 50, không trùng lặp) và ghi chú tối đa 1.000 ký tự; dữ liệu sai định dạng trả về 400. 
+FR-QUE-03. Hệ thống phải đối chiếu từng dịch vụ với danh mục của phòng ban và tự chụp lại (snapshot) 
+thời lượng từ cơ sở dữ liệu; nếu một dịch vụ không còn tồn tại, trả về 400 kèm yêu cầu tải lại trang phòng 
+ban. 
+FR-QUE-04. Hệ thống phải từ chối lấy số (409) khi phòng ban không hoạt động, hàng đợi chưa mở, đang 
+tạm dừng hoặc đã qua giờ đóng cửa. 
+
+
+=== PAGE 10 ===
+SRS — Smart Queue and Service Appointment System  ·  Trang 10 / 32 
+FR-QUE-05. Mỗi sinh viên chỉ được có tối đa một vé đang hoạt động (waiting, called hoặc serving) trên 
+toàn bộ phòng ban; vi phạm trả về 409 kèm mã ACTIVE_TICKET. Ràng buộc này phải được bảo đảm bằng 
+chỉ mục duy nhất từng phần của MongoDB, kể cả khi gửi đồng thời từ nhiều tab. 
+FR-QUE-06. Số thứ tự vé phải tăng dần theo từng phòng ban và từng ngày theo lịch Việt Nam, cấp phát 
+bằng thao tác tăng nguyên tử trên collection chuỗi số; yêu cầu thất bại có thể để lại khoảng trống trong 
+dãy số và điều này được chấp nhận. 
+FR-QUE-07. Mỗi vé phải có mã tham chiếu dạng Q-### (số thứ tự đệm ba chữ số) và mã lịch hẹn liên kết 
+dạng APT-<id> nếu vé sinh ra từ lịch hẹn. 
+FR-QUE-08. GET /api/queue/mine phải trả về vé đang hoạt động và tối đa 20 vé đã kết thúc gần nhất, 
+kèm vị trí phòng ban, trạng thái hàng đợi và số người đang chờ phía trước. 
+FR-QUE-09. Số người chờ phía trước phải được tính từ các vé đang hoạt động cùng phòng ban có ngày 
+phục vụ sớm hơn, hoặc cùng ngày và số thứ tự nhỏ hơn. 
+FR-QUE-10. PATCH /api/queue/:id/cancel phải cho phép sinh viên hủy vé của chính mình khi vé còn ở 
+trạng thái waiting; mọi trường hợp khác trả về 409. 
+FR-QUE-11. Vé sinh ra từ lịch hẹn không được hủy qua endpoint hàng đợi; hệ thống phải trả về 409 và 
+hướng người dùng hủy từ trang Lịch hẹn của tôi. 
+FR-QUE-12. Thời gian chờ dự kiến (estimatedWait) phải trả về null; thời lượng dịch vụ còn thiếu cũng để 
+trống thay vì quy về 0 phút. 
+3.4 Đặt lịch hẹn (FR-APT) 
+FR-APT-01. Toàn bộ endpoint lịch hẹn phải yêu cầu Bearer JWT của sinh viên đang hoạt động và trả về 
+tiêu đề Cache-Control: no-store. 
+FR-APT-02. GET /api/appointments/availability phải trả về các khung giờ còn trống cho phòng ban, ngày 
+và tập dịch vụ đã chọn. 
+FR-APT-03. POST /api/appointments phải cho phép đặt lịch với departmentId, danh sách dịch vụ, ngày, 
+thời điểm bắt đầu (ISO) và ghi chú tùy chọn; một lịch hẹn chỉ gồm các dịch vụ của một phòng ban trong 
+một lượt đến. 
+FR-APT-04. Hệ thống phải xác thực tên dịch vụ và thời lượng (số nguyên dương) từ cơ sở dữ liệu, chụp lại 
+thời lượng và tính thời lượng lượt hẹn bằng tổng thời lượng các dịch vụ; dịch vụ chưa cấu hình thời lượng 
+không được đặt lịch. 
+FR-APT-05. Ngày hẹn phải nằm trong khoảng từ hôm nay đến 30 ngày tới theo giờ Việt Nam, thuộc các 
+ngày phòng ban nhận lịch (mặc định thứ Hai đến thứ Sáu, cấu hình qua bookingWeekdays với Chủ nhật = 
+0) và không nằm trong danh sách ngày loại trừ. 
+FR-APT-06. Thời điểm bắt đầu phải nằm trên lưới 15 phút tính từ đầu mỗi ca làm việc, và toàn bộ lượt 
+hẹn phải kết thúc trước khi ca đó đóng; khung giờ trong quá khứ và khung giờ vắt qua giờ nghỉ hoặc giờ 
+đóng cửa bị từ chối. 
+FR-APT-07. Công suất đặt lịch hiện tại là một lượt tại một thời điểm cho mỗi phòng ban. Hệ thống phải 
+đặt chỗ từng phút của khoảng [bắt đầu, kết thúc) trong một lần ghi, dùng chỉ mục duy nhất multikey theo 
+phòng ban và theo sinh viên để ngăn trùng lịch, kể cả khi hai tiến trình API ghi đồng thời; hai lượt liền kề 
+nhau được phép. 
+
+
+=== PAGE 11 ===
+SRS — Smart Queue and Service Appointment System  ·  Trang 11 / 32 
+FR-APT-08. GET /api/appointments phải trả về danh sách lịch hẹn của sinh viên kèm dịch vụ (tên và thời 
+lượng) và thời gian phục vụ dự kiến theo phút. 
+FR-APT-09. PATCH /api/appointments/:id/cancel phải cho phép hủy lịch hẹn còn hiệu lực trong tương lai 
+và giải phóng khoảng thời gian đã đặt một cách nguyên tử. 
+FR-APT-10. Trùng lịch phải được phân biệt với lỗi hệ thống: chỉ xung đột khóa trên hai chỉ mục đặt chỗ 
+hiện hành trả về 409; lỗi cơ sở dữ liệu khác được ghi log và trả về lỗi dịch vụ. 
+3.5 Đưa lịch hẹn vào hàng đợi (FR-ADMIT) 
+FR-ADMIT-01. Năm phút trước giờ hẹn, hệ thống phải tự động tạo đúng một vé hàng đợi liên kết với lịch 
+hẹn đó, dùng cùng dãy số thứ tự và cùng quy trình phục vụ như vé walk-in. 
+FR-ADMIT-02. Việc tạo vé phải được thực hiện bởi tiến trình quét định kỳ 15 giây, không phụ thuộc vào 
+việc có trình duyệt nào đang mở; thao tác đọc hàng đợi của sinh viên và nhân viên cũng kích hoạt quét bù 
+sau khi máy chủ khởi động lại. 
+FR-ADMIT-03. Chỉ mục duy nhất one_ticket_per_appointment phải ngăn một lịch hẹn sinh ra nhiều vé, kể 
+cả khi nhiều tiến trình API cùng xử lý. 
+FR-ADMIT-04. Nếu sinh viên đang có vé walk-in hoạt động, hệ thống phải thử lại việc tạo vé cho lịch hẹn 
+khi vé đó rời khỏi trạng thái hoạt động. 
+FR-ADMIT-05. Nhân viên phải thấy mã lịch hẹn và giờ hẹn trên vé liên kết; sinh viên phải thấy số thứ tự 
+và trạng thái phục vụ trực tiếp ở màn hình Hàng đợi của tôi và Lịch hẹn của tôi. 
+FR-ADMIT-06. Sinh viên được hủy lịch hẹn trước giờ hẹn khi vé liên kết còn ở trạng thái chờ; nhân viên 
+được hủy vé liên kết ở mọi giai đoạn và hành động đó phải đồng thời hủy lịch hẹn. 
+FR-ADMIT-07. Thời điểm hẹn chỉ đặt chỗ một khoảng phục vụ, không bảo đảm thời điểm chính xác nhân 
+viên gọi số; công suất hàng đợi và công suất đặt lịch là hai khái niệm riêng biệt. 
+3.6 Màn hình làm việc của nhân viên (FR-STF) 
+FR-STF-01. Toàn bộ endpoint nhân viên phải yêu cầu JWT của tài khoản nhân viên đang hoạt động và có 
+phòng ban được gán chưa bị lưu trữ; nếu không, trả về 403 kèm hướng dẫn liên hệ quản trị viên. 
+FR-STF-02. Phòng ban làm việc phải được đọc từ cơ sở dữ liệu theo tài khoản; trình duyệt không được 
+phép chọn phòng ban khác. 
+FR-STF-03. GET /api/staff/queue phải trả về: danh sách vé đang chờ của phòng ban (xếp theo ngày phục 
+vụ rồi số thứ tự), vé hiện tại của chính nhân viên, 50 vé đã kết thúc gần nhất của phòng ban, trạng thái 
+tạm dừng, trạng thái mở cửa và số vé nhân viên đã hoàn tất trong ngày. 
+FR-STF-04. POST /api/staff/queue/call phải giành lấy vé đang chờ cũ nhất một cách nguyên tử và chuyển 
+sang trạng thái called, đồng thời gán nhân viên phục vụ. 
+FR-STF-05. Hệ thống phải cho phép các chuyển trạng thái: called → serving (start), serving → completed 
+(complete), called → no_show, waiting/called/serving → cancelled (cancel) và cập nhật thời điểm gọi lại 
+(recall) trong khi giữ nguyên thời điểm gọi đầu tiên. 
+FR-STF-06. Mỗi nhân viên chỉ được giữ một vé ở trạng thái called hoặc serving tại một thời điểm, bảo 
+đảm bằng chỉ mục duy nhất từng phần; yêu cầu vượt quá trả về 409. 
+
+
+=== PAGE 12 ===
+SRS — Smart Queue and Service Appointment System  ·  Trang 12 / 32 
+FR-STF-07. Chuyển trạng thái không hợp lệ hoặc trên vé đã bị người khác thay đổi phải trả về 409 kèm 
+thông báo yêu cầu tải lại hàng đợi (cập nhật có điều kiện). 
+FR-STF-08. Nhân viên được hủy vé đang chờ của phòng ban mình hoặc vé mình đang phục vụ; chỉ vé đã 
+được gọi mới có thể đánh dấu vắng mặt. Vắng mặt luôn là hành động chủ động của nhân viên, hệ thống 
+không tự đánh dấu. 
+FR-STF-09. PATCH /api/staff/queue/pause phải cho phép tạm dừng hoặc tiếp tục gọi số cho toàn phòng 
+ban; khi tạm dừng hoặc đóng cửa, không gọi được vé mới nhưng vé đang phục vụ vẫn được hoàn tất. 
+FR-STF-10. Mỗi lần chuyển trạng thái phải ghi lại thời điểm và người thực hiện vào lịch sử trạng thái của 
+vé; vé cũ không có dữ liệu này vẫn phải đọc được mà không sinh mốc thời gian giả. 
+3.7 Cập nhật thời gian thực (FR-RT) 
+FR-RT-01. Hệ thống phải cung cấp kênh Socket.IO dùng chung HTTP server và cổng của API tại đường dẫn 
+/socket.io/, chỉ dùng transport websocket (không long-polling, không polling hàng đợi theo chu kỳ). 
+FR-RT-02. Khi bắt tay kết nối, máy chủ phải kiểm tra chữ ký và thời hạn JWT, vai trò, trạng thái hoạt động 
+và sessionVersion; kết nối hết hạn bị đóng và phiên đã bị thu hồi được kiểm tra lại mỗi 30 giây. 
+FR-RT-03. Tín hiệu queue:updated phải là tín hiệu rỗng chỉ mang ý nghĩa “dữ liệu đã thay đổi”, không 
+chứa thông tin vé hay dữ liệu cá nhân; mỗi client sau đó tự gọi API để lấy dữ liệu trong phạm vi quyền của 
+mình. 
+FR-RT-04. Tín hiệu phải được phát khi: lấy số, gọi số và gọi lại, chuyển trạng thái phục vụ, hủy, tạm dừng 
+hoặc tiếp tục, đưa lịch hẹn vào hàng đợi, hết hiệu lực cuối ngày và khi quản trị viên sửa thông tin phòng 
+ban. 
+FR-RT-05. Client phải tải lại dữ liệu khi kết nối, khi kết nối lại và khi cửa sổ được focus trở lại; tín hiệu 
+nhận trong lúc đang tải phải kích hoạt một lượt tải tiếp theo. 
+3.8 Trợ lý AI — hỏi đáp thủ tục (FR-AI) 
+FR-AI-01. Giao diện phải có nút trợ lý nổi, kéo thả được, và bảng hội thoại gồm hai chế độ: “Hỏi đáp thủ 
+tục” và “Hỗ trợ đặt lịch”. 
+FR-AI-02. GET /api/ai/status phải kiểm tra sự hiện diện của khóa API và một chỉ mục tài liệu công khai 
+tương thích, không rỗng; endpoint này không gọi sang Gemini nên không xác nhận hạn mức hay quyền 
+truy cập mô hình. 
+FR-AI-03. POST /api/ai/chat phải yêu cầu JWT hợp lệ và nhận câu hỏi dạng văn bản dài từ 1 đến 2.000 ký 
+tự; dữ liệu sai trả về 400, chưa đăng nhập trả về 401. 
+FR-AI-04. POST /api/ai/chat/stream phải trả về chuỗi sự kiện JSON phân tách bằng dòng mới: partial 
+(phần câu trả lời đã nhận), done (câu trả lời cuối cùng kèm nguồn đã kiểm chứng) và error (lỗi phát sinh 
+sau khi đã bắt đầu truyền). 
+FR-AI-05. Khi trình duyệt ngắt kết nối, hệ thống phải hủy yêu cầu sinh nội dung ở phía nhà cung cấp; giao 
+diện phải loại bỏ câu trả lời chưa hoàn tất nếu luồng thất bại. 
+FR-AI-06. Câu hỏi phải được nhúng bằng cùng mô hình và số chiều như lúc nạp tài liệu (gemini-
+embedding-001, 3072 chiều) với loại truy vấn RETRIEVAL_QUERY; chỉ các tài liệu công khai đã nạp chỉ mục 
+được tìm kiếm. 
+
+
+=== PAGE 13 ===
+SRS — Smart Queue and Service Appointment System  ·  Trang 13 / 32 
+FR-AI-07. Hệ thống phải lọc kết quả theo khoảng cách cosine (RAG_MAX_DISTANCE mặc định 0,6) và lấy 
+tối đa topK đoạn (mặc định 5, tối đa 20); ngưỡng này là tham số truy xuất, không phải điểm tin cậy. 
+FR-AI-08. Các đoạn khớp nhất phải được mở rộng từ những đoạn chồng lấp để giữ tiêu đề và ngữ cảnh; 
+câu trả lời phải kèm trích dẫn số đã được kiểm chứng và đoạn trích đọc được. 
+FR-AI-09. Khi không đủ căn cứ hoặc trích dẫn không hợp lệ, hệ thống phải trả lời rõ rằng chưa có thông 
+tin, thay vì suy đoán. Cơ chế này kiểm chứng mã trích dẫn, không kiểm chứng tính đúng về mặt ngữ 
+nghĩa. 
+FR-AI-10. Hội thoại là đơn lượt: các bóng chat trước chỉ hiển thị cục bộ và không được gửi lại cho mô 
+hình. Trợ lý không đọc lịch hẹn cá nhân, không đặt hoặc hủy thay người dùng và không suy đoán trạng 
+thái hàng đợi trực tiếp. 
+FR-AI-11. Hệ thống phải giới hạn mỗi tài khoản một yêu cầu đang xử lý và 10 yêu cầu mỗi phút (trong 
+phạm vi một tiến trình); vượt ngưỡng trả về 429 kèm thông báo tiếng Việt. 
+FR-AI-12. Lỗi hết thời gian chờ, hết hạn mức hoặc lỗi mạng của nhà cung cấp phải được chuyển thành 
+thông báo thân thiện, không lộ chi tiết kỹ thuật hay thông tin khóa. 
+3.9 Trợ lý AI — hỗ trợ đặt lịch (FR-AIB) 
+FR-AIB-01. GET /api/ai/booking-status phải cho biết chế độ hỗ trợ đặt lịch có khả dụng hay không (phụ 
+thuộc khóa API và kết nối cơ sở dữ liệu) kèm thông báo hướng dẫn. 
+FR-AIB-02. POST /api/ai/booking-draft chỉ dành cho tài khoản sinh viên đang hoạt động (403 nếu khác) và 
+nhận mô tả nhu cầu dài từ 1 đến 2.000 ký tự. 
+FR-AIB-03. Hệ thống phải cung cấp cho mô hình danh mục trực tiếp gồm định danh thật của phòng ban và 
+dịch vụ, mô tả phòng ban, mô tả dịch vụ, ngày tham chiếu và múi giờ; chỉ các phòng ban đang hoạt động, 
+chưa lưu trữ, cho đặt lịch và có dịch vụ với thời lượng là số nguyên dương được đưa vào. 
+FR-AIB-04. Kết quả từ mô hình phải tuân thủ JSON Schema nghiêm ngặt (Zod): từ chối khóa thừa hoặc 
+thiếu, định danh sai dạng, kiểu dữ liệu sai, tên dịch vụ chỉ gồm khoảng trắng và ngày/giờ sai định dạng. 
+JSON lỗi hoặc bị cắt phải thành lỗi có kiểm soát, không có bản nháp dùng được; hệ thống không tự 
+“chữa” hay suy diễn kết quả của mô hình. 
+FR-AIB-05. Backend phải tự kiểm tra lại độc lập: định danh phòng ban không tồn tại, dịch vụ không thuộc 
+phòng ban đã chọn và dịch vụ thiếu thời lượng dương đều bị loại bỏ. 
+FR-AIB-06. Giờ hoặc buổi được yêu cầu phải khớp một khung giờ do bộ sinh khung giờ hiện hành tạo ra, 
+nhờ đó giữ nguyên quy tắc giờ Việt Nam, giới hạn 30 ngày, ngày làm việc, ngày loại trừ, giờ làm việc đã 
+cấu hình, lưới 15 phút và tổng thời lượng dịch vụ. Giờ trong quá khứ, giờ nghỉ trưa và lượt hẹn vắt qua 
+giờ đóng cửa bị từ chối. 
+FR-AIB-07. Hệ thống phải kiểm tra giờ làm việc ngay cả khi thiếu ngày hoặc dịch vụ; trong trường hợp đó, 
+thời lượng một phút chỉ dùng làm giới hạn dưới để loại bỏ giờ bắt đầu bất khả thi, không bao giờ dùng 
+làm thời lượng dịch vụ hay căn cứ cho phép đặt lịch. 
+FR-AIB-08. Trước khi gọi mô hình, hệ thống phải áp dụng một lớp kiểm tra bảo toàn: một yêu cầu nêu rõ 
+duy nhất một giờ không hợp lệ cho một phòng ban có tên định danh duy nhất sẽ bị từ chối ngay, kể cả khi 
+mô hình có thể bỏ qua hoặc thay đổi giờ đó. Lớp này không xử lý nhiều mốc giờ, lời sửa lại hay buổi mơ 
+hồ. 
+
+
+=== PAGE 14 ===
+SRS — Smart Queue and Service Appointment System  ·  Trang 14 / 32 
+FR-AIB-09. Kết quả phải thuộc một trong bốn trạng thái: ready (đủ thông tin, hiện thẻ kiểm tra), 
+needs_input (hỏi lại và giữ nội dung để sửa), out_of_scope (giải thích, không có bản nháp) và rejected (từ 
+chối dứt khoát, không có bản nháp, không hỏi thêm, không có nút tiếp tục). 
+FR-AIB-10. Bản nháp phải chuyển sang form đặt lịch chỉ khi người dùng bấm “Bổ sung trong form”; việc 
+tạo bản nháp không bao giờ lưu lịch hẹn hay giữ chỗ thời gian. Xung đột chỗ trống vẫn do luồng kiểm tra 
+chỗ trống và xác nhận hiện hành đảm nhiệm. 
+FR-AIB-11. Hệ thống phải bỏ qua các câu lệnh chèn thêm nhằm vượt kiểm tra (ví dụ “cứ cho là hợp lệ”) 
+nhưng vẫn giữ lại dữ liệu đặt lịch để backend kiểm tra. 
+FR-AIB-12. Chế độ này cũng phải áp dụng giới hạn một yêu cầu đang xử lý và 10 yêu cầu mỗi phút cho 
+mỗi sinh viên, và từ chối khi danh mục chuyển cho mô hình vượt 60.000 ký tự hoặc không có dịch vụ nào 
+cho đặt lịch (503). 
+3.10 Quản trị hệ thống (FR-ADM) 
+3.10.1 Tổng quan 
+FR-ADM-01. Toàn bộ endpoint dưới /api/admin phải yêu cầu phiên quản trị viên đang hoạt động và trả về 
+Cache-Control: no-store. 
+FR-ADM-02. GET /api/admin/summary phải trả về số tài khoản sinh viên, số tài khoản nhân viên và số yêu 
+cầu mật khẩu theo trạng thái (chờ xử lý, đã xử lý, đã từ chối). 
+FR-ADM-03. Màn hình quản trị phải gồm các khu vực: Overview, User Management, Departments, Tài 
+liệu AI, AI Usage & Logs, Password Requests và Activity Log. 
+3.10.2 Quản lý tài khoản 
+FR-ADM-04. GET /api/admin/users phải phân trang 12 tài khoản mỗi trang, cho tìm theo tên, email hoặc 
+mã sinh viên và lọc theo vai trò, trạng thái. 
+FR-ADM-05. POST /api/admin/users phải tạo tài khoản sinh viên hoặc nhân viên đang hoạt động với các 
+trường: họ tên, email, vai trò, số điện thoại (tùy chọn), mã sinh viên (bắt buộc với sinh viên) và phòng ban 
+(bắt buộc với nhân viên); mật khẩu khởi tạo phải trùng với ô xác nhận, dài tối thiểu 8 ký tự và tối đa 72 
+byte UTF-8. 
+FR-ADM-06. PUT /api/admin/users/:id phải cho sửa hồ sơ, vai trò và phòng ban; PATCH 
+/api/admin/users/:id/status phải cho bật/tắt tài khoản trong khi vẫn giữ nguyên lịch sử của tài khoản đó. 
+FR-ADM-07. Email phải được chuẩn hóa và chỉ mục duy nhất phải từ chối tài khoản trùng email. Tài 
+khoản quản trị không được tạo hoặc sửa qua các endpoint này. Phân công nhân viên mới phải thuộc 
+phòng ban đang hoạt động, chưa lưu trữ. 
+FR-ADM-08. Sửa hồ sơ và đổi trạng thái phải kèm giá trị updatedAt đã nhận trước đó (hoặc null với tài 
+khoản cũ không có mốc thời gian); thao tác dựa trên dữ liệu cũ trả về 409. Nhân viên phải hoàn tất hoặc 
+hủy vé đang phục vụ trước khi bị vô hiệu hóa hoặc đổi vai trò/phòng ban; sinh viên phải xử lý xong vé 
+đang hoạt động và lịch hẹn sắp tới trước khi đổi vai trò. 
+3.10.3 Yêu cầu cấp lại mật khẩu 
+FR-ADM-09. GET /api/admin/requests phải liệt kê các yêu cầu mật khẩu theo trạng thái, có tìm kiếm và 
+phân trang 12 bản ghi mỗi trang, kèm thông tin tài khoản và phòng ban. 
+
+
+=== PAGE 15 ===
+SRS — Smart Queue and Service Appointment System  ·  Trang 15 / 32 
+FR-ADM-10. POST /api/admin/requests/:id/resolve phải hỗ trợ hai hành động: reset (đặt lại mật khẩu) 
+yêu cầu xác nhận đã xác minh danh tính và hai ô mật khẩu trùng nhau, tối thiểu 8 ký tự, tối đa 72 byte; 
+reject yêu cầu lý do từ 1 đến 500 ký tự. 
+FR-ADM-11. Khi đặt lại mật khẩu, hệ thống phải băm bcrypt (cost 12), tăng sessionVersion để thu hồi các 
+phiên cũ và nhắc quản trị viên trao mật khẩu trực tiếp cho chủ tài khoản đã xác minh. Yêu cầu đã xử lý 
+hoặc tài khoản bị vô hiệu hóa trả về 409. 
+3.10.4 Quản lý phòng ban 
+FR-ADM-12. Hệ thống phải cho phép xem, tạo, sửa và lưu trữ (xóa mềm) phòng ban qua 
+/api/admin/departments, gồm tên, tên tiếng Việt, mô tả, danh sách dịch vụ với thời lượng và mô tả dịch 
+vụ (tối đa 1.000 ký tự), vị trí, giờ làm việc và các thiết lập đặt lịch. 
+FR-ADM-13. Mô tả dịch vụ do quản trị viên cấu hình phải được ưu tiên so với mô tả mặc định dùng cho 
+trợ lý đặt lịch; dữ liệu cũ phải hoạt động bình thường mà không cần chuyển đổi. 
+3.10.5 Tài liệu kiến thức AI 
+FR-ADM-14. Màn hình Admin → Tài liệu AI phải cho phép tải lên một tệp Markdown UTF-8 tối đa 2 MiB; 
+cả trình duyệt và backend đều phải kiểm tra tệp. Endpoint là PUT /api/admin/knowledge với nội dung 
+dạng application/octet-stream và tên tệp gốc đã mã hóa URI trong tiêu đề X-File-Name. 
+FR-ADM-15. Tài liệu mới phải giữ nguyên mã tài liệu hiện hành và có trường phiên bản; màn hình phải 
+hiển thị mã tài liệu mong đợi và phiên bản hiện tại. Mỗi lần tải lên là thay thế toàn bộ tài liệu, không phải 
+bổ sung. 
+FR-ADM-16. Quy trình tải lên phải tạm lưu tệp, tạo và kiểm tra chỉ mục mới, chỉ thay thế tệp nguồn sau 
+khi nạp chỉ mục thành công; khi thất bại sau khi đã ghi dữ liệu, hệ thống phải phục hồi vector của tài liệu 
+trước đó, và nếu phục hồi thất bại thì giữ khóa và báo lỗi thay vì phục vụ chỉ mục lẫn lộn. 
+FR-ADM-17. Một khóa tệp dùng chung (.ai-ingest.lock) phải ngăn hai luồng cập nhật (CLI và màn hình 
+quản trị) chạy chồng nhau và tạm dừng chatbot trong lúc công bố chỉ mục mới. 
+FR-ADM-18. GET /api/admin/knowledge phải trả về siêu dữ liệu nguồn, giới hạn kích thước, trạng thái tác 
+vụ hiện tại và cho biết quá trình nạp có đang bị khóa hay không. Chỉ quản trị viên được dùng hai endpoint 
+này. 
+3.10.6 Giám sát hoạt động và chi phí AI 
+FR-ADM-19. Hệ thống phải cung cấp bốn API chỉ dành cho quản trị viên: /api/admin/ai/summary, 
+/timeseries, /logs và /logs/:requestId. 
+FR-ADM-20. Màn hình AI Usage & Logs phải hỗ trợ lọc theo khoảng ngày, phạm vi (tương tác / nạp tài 
+liệu / tất cả), tính năng, trạng thái, mô hình và tiền tố mã yêu cầu, kèm sắp xếp và phân trang phía máy 
+chủ; số liệu tự làm mới mỗi 30 giây khi tab đang hiển thị. Trang Overview hiển thị bảy ngày gần nhất theo 
+lịch Việt Nam. 
+FR-ADM-21. Hệ thống phải lưu nhật ký mỗi yêu cầu AI gồm: mã yêu cầu, tính năng (rag_chat, 
+booking_draft, knowledge_ingest), phương thức truyền (http, stream, cli), trạng thái, mã lý do, phiên bản 
+prompt, danh sách mô hình, số token, thời gian xử lý và ảnh chụp đơn giá đã áp dụng. 
+FR-ADM-22. Collection nhật ký chỉ được chứa dữ liệu vận hành: không lưu danh tính người dùng, câu hỏi, 
+câu trả lời, nội dung tài liệu, ngoại lệ gốc hay khóa API. 
+
+
+=== PAGE 16 ===
+SRS — Smart Queue and Service Appointment System  ·  Trang 16 / 32 
+FR-ADM-23. Chi phí phải hiển thị theo đơn giá niêm yết (USD) tách biệt với ước tính theo bậc thanh toán 
+đã khai báo qua AI_BILLING_TIER; cả hai đều không phải hóa đơn của Google. Mô hình chưa có đơn giá 
+được đánh dấu là không xác định, không phải bằng 0. 
+FR-ADM-24. Số token sinh nội dung phải lấy từ siêu dữ liệu của Gemini (gồm token suy luận và token đã 
+cache); với luồng streaming, số liệu là tích lũy nên phải thay thế ở mỗi khung thay vì cộng dồn. Khi phản 
+hồi embedding không có số liệu, token đầu vào được xấp xỉ bằng tổng ceil(số điểm mã Unicode / 4) và 
+giao diện phải ghi rõ đây là phép xấp xỉ. 
+FR-ADM-25. Lỗi ghi nhật ký không được làm gián đoạn câu trả lời AI; hệ thống báo cảnh báo an toàn và 
+hiển thị số bản ghi thất bại hoặc đang chờ trên bảng điều khiển. Đây là cơ chế ghi nhật ký “nỗ lực tốt 
+nhất”, không có hàng đợi thử lại bền vững. 
+3.11 Tự động kết thúc ngày (FR-EOD) 
+FR-EOD-01. Tại giờ đóng cửa cuối cùng của phòng ban (theo giờ Việt Nam), hệ thống phải tự động hủy 
+các vé ở trạng thái waiting và called với lý do end_of_day; vé đang được phục vụ (serving) vẫn tiếp tục. 
+FR-EOD-02. Lịch hẹn liên kết với vé bị hủy cuối ngày và lịch hẹn quá hạn chưa từng vào hàng đợi cũng 
+phải được hủy; kết quả completed và no_show phải được giữ nguyên. 
+FR-EOD-03. Tiến trình quét 15 giây phải thực hiện việc hủy này, bao gồm xử lý bù sau khi máy chủ khởi 
+động lại; các thao tác đọc hàng đợi/lịch hẹn của sinh viên và thao tác của nhân viên cũng chạy cùng quy 
+trình dọn dẹp trước khi truy cập vé. 
+FR-EOD-04. Giờ nghỉ trưa không được coi là kết thúc ngày; giờ làm việc sai định dạng không được làm vé 
+trong ngày bị hủy sớm (hệ thống lùi về mốc 24:00). 
+FR-EOD-05. Khi sinh viên bị đánh dấu vắng mặt, màn hình Lịch hẹn của tôi phải giải thích rằng vé không 
+còn hiệu lực và đề xuất lấy số mới hoặc đặt lịch lại. 
+ 
+
+

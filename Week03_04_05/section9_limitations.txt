@@ -1,0 +1,65 @@
+=== PAGE 30 ===
+SRS — Smart Queue and Service Appointment System  ·  Trang 30 / 32 
+9. Giới hạn hiện tại và hướng phát triển 
+Các hạng mục dưới đây là giới hạn đã biết của phiên bản hiện tại, được ghi nhận rõ trong mã nguồn và tài 
+liệu kỹ thuật. Chúng không được mô tả như chức năng đã hoàn thiện. 
+Mã 
+Giới hạn hiện tại 
+Hướng phát triển 
+LIM-01 
+Thời gian chờ dự kiến và số quầy đang hoạt 
+động trả về null 
+Bổ sung mô hình quầy phục vụ và đo thời gian 
+phục vụ thực tế để tính dự báo 
+LIM-02 
+Công suất đặt lịch là một lượt tại một thời 
+điểm cho mỗi phòng ban 
+Thêm lập lịch theo quầy/nhân viên để nhận 
+song song nhiều lượt hẹn 
+LIM-03 
+Bus sự kiện realtime và bộ giới hạn tần suất AI 
+chỉ hoạt động trong một tiến trình backend 
+Dùng adapter Socket.IO và bộ giới hạn tần suất 
+dùng chung (ví dụ Redis) trước khi mở rộng 
+theo chiều ngang 
+LIM-04 
+Hội thoại trợ lý là đơn lượt, không mang ngữ 
+cảnh các câu hỏi trước 
+Bổ sung quản lý ngữ cảnh hội thoại có kiểm 
+soát độ dài và chi phí 
+LIM-05 
+Cơ chế kiểm chứng trích dẫn chỉ xác minh mã 
+nguồn tham chiếu, chưa xác minh tính đúng về 
+ngữ nghĩa 
+Xây dựng bộ câu hỏi đánh giá và quy trình 
+đánh giá RAG định kỳ 
+LIM-06 
+Kho kiến thức công khai giới hạn 1.000 đoạn; 
+quy trình nạp tài liệu là một máy, không phải 
+giao dịch phân tán 
+Tách dịch vụ nạp tài liệu, hỗ trợ nhiều tài liệu 
+và khóa phân tán 
+LIM-07 
+Ghi nhật ký AI theo kiểu nỗ lực tốt nhất, không 
+có hàng đợi thử lại; nhật ký chưa có cơ chế hết 
+hạn 
+Thêm hàng đợi ghi bền vững và chính sách lưu 
+trữ/hết hạn dữ liệu 
+LIM-08 
+Ước tính token embedding dùng phép xấp xỉ 
+ceil(số điểm mã / 4), có thể lệch với tiếng Việt 
+Dùng bộ đếm token chính thức khi nhà cung 
+cấp hỗ trợ 
+LIM-09 
+Hệ thống chưa gửi thông báo qua email hoặc 
+SMS 
+Bổ sung kênh thông báo khi đến lượt hoặc khi 
+lịch hẹn thay đổi 
+LIM-10 
+Chưa có kiểm thử tự động cho giao diện người 
+dùng 
+Thêm kiểm thử thành phần và kiểm thử đầu-
+cuối cho các luồng chính 
+ 
+
+

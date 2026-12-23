@@ -1,0 +1,95 @@
+=== PAGE 26 ===
+SRS — Smart Queue and Service Appointment System  ·  Trang 26 / 32 
+7. Quy tắc nghiệp vụ 
+Mã 
+Quy tắc 
+BR-01 
+Mỗi sinh viên chỉ có tối đa một vé đang hoạt động (waiting, called, serving) trên toàn bộ phòng 
+ban. 
+BR-02 
+Vé chỉ được nhận khi phòng ban đang hoạt động, hàng đợi isOpen = true, isPaused = false và 
+chưa quá giờ đóng cửa cuối cùng của ngày. 
+BR-03 
+Số thứ tự vé tăng dần theo từng phòng ban và từng ngày (giờ Việt Nam); khoảng trống do yêu 
+cầu thất bại được chấp nhận. 
+BR-04 
+Thời lượng dịch vụ luôn lấy từ cơ sở dữ liệu; dữ liệu thời lượng do client gửi lên bị bỏ qua. 
+BR-05 
+Nhiều dịch vụ chọn cùng lúc được hiểu là phòng ban xử lý trong một lượt đến duy nhất. 
+BR-06 
+Sinh viên chỉ hủy được vé ở trạng thái waiting; vé sinh ra từ lịch hẹn phải hủy từ màn hình Lịch 
+hẹn. 
+BR-07 
+Chỉ vé ở trạng thái called mới có thể bị đánh dấu vắng mặt, và chỉ do nhân viên chủ động thực 
+hiện. 
+BR-08 
+Mỗi nhân viên chỉ phục vụ một vé tại một thời điểm; vé đang chờ của phòng ban có thể bị nhân 
+viên trong phòng ban hủy. 
+BR-09 
+Vòng đời vé: waiting → called → serving → completed, với hai nhánh kết thúc là cancelled và 
+no_show; vé đã kết thúc chuyển vào lịch sử và giải phóng ràng buộc BR-01. 
+BR-10 
+Lịch hẹn chỉ được đặt từ hôm nay đến 30 ngày tới, vào ngày phòng ban nhận lịch và không nằm 
+trong danh sách ngày loại trừ. 
+BR-11 
+Giờ bắt đầu lịch hẹn nằm trên lưới 15 phút kể từ đầu mỗi ca; toàn bộ lượt hẹn phải kết thúc 
+trước khi ca đó đóng. 
+BR-12 
+Một lịch hẹn chỉ gồm các dịch vụ của một phòng ban; thời lượng lượt hẹn bằng tổng thời lượng 
+các dịch vụ. 
+BR-13 
+Dịch vụ chưa cấu hình thời lượng dương không được đặt lịch. 
+BR-14 
+Công suất đặt lịch là một lượt tại một thời điểm cho mỗi phòng ban; hai lượt liền kề được phép, 
+lượt chồng giờ bị từ chối. 
+BR-15 
+Một sinh viên không được có hai lịch hẹn chồng giờ, kể cả ở hai phòng ban khác nhau. 
+BR-16 
+Lịch hẹn tự động sinh vé hàng đợi trước giờ hẹn 5 phút; mỗi lịch hẹn chỉ sinh một vé. 
+BR-17 
+Nếu sinh viên đang có vé walk-in hoạt động, việc tạo vé cho lịch hẹn được thử lại sau khi vé đó 
+kết thúc. 
+BR-18 
+Hủy vé liên kết (do nhân viên) đồng thời hủy lịch hẹn tương ứng. 
+BR-19 
+Hết ngày làm việc của phòng ban, vé waiting và called bị hủy với lý do end_of_day; vé serving 
+tiếp tục được phục vụ. 
+BR-20 
+Giờ nghỉ trưa không kết thúc ngày làm việc. 
+BR-21 
+Nhân viên phải có đúng một phòng ban còn hoạt động được gán mới sử dụng được màn hình 
+làm việc. 
+BR-22 
+Tài khoản quản trị không được tạo hay sửa qua API quản lý người dùng; mật khẩu đổi qua luồng 
+Yêu cầu mật khẩu. 
+BR-23 
+Nhân viên phải kết thúc vé đang phục vụ trước khi bị vô hiệu hóa hoặc đổi vai trò/phòng ban; 
+sinh viên phải xử lý xong vé và lịch hẹn sắp tới trước khi đổi vai trò. 
+BR-24 
+Mỗi tài khoản chỉ có một yêu cầu mật khẩu đang chờ và phải cách lần gửi trước ít nhất 15 phút. 
+BR-25 
+Đăng nhập Google chỉ dành cho tài khoản sinh viên đang hoạt động; nhân viên và quản trị viên 
+dùng mật khẩu. 
+
+
+=== PAGE 27 ===
+SRS — Smart Queue and Service Appointment System  ·  Trang 27 / 32 
+Mã 
+Quy tắc 
+BR-26 
+Trợ lý AI chỉ trả lời dựa trên tài liệu công khai đã nạp chỉ mục; thiếu căn cứ thì trả lời là chưa có 
+thông tin. 
+BR-27 
+Bản nháp lịch hẹn do AI tạo không bao giờ tự lưu lịch hẹn; người dùng phải kiểm tra và xác nhận 
+trong form. 
+BR-28 
+Mỗi tài khoản tối đa một yêu cầu AI đang xử lý và 10 yêu cầu mỗi phút. 
+BR-29 
+Tài liệu kiến thức chỉ chứa nội dung công khai dành cho sinh viên và phải giữ nguyên mã tài liệu 
+khi thay thế. 
+BR-30 
+Mọi mốc thời gian nghiệp vụ (ngày phục vụ, khung giờ, kết thúc ngày, thống kê theo ngày) tính 
+theo múi giờ Asia/Ho_Chi_Minh. 
+ 
+
+

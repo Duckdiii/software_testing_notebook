@@ -1,0 +1,115 @@
+=== PAGE 20 ===
+SRS — Smart Queue and Service Appointment System  ·  Trang 20 / 32 
+5. Yêu cầu phi chức năng 
+5.1 Hiệu năng và khả năng mở rộng 
+NFR-PERF-01. Hệ thống phải dùng tín hiệu realtime thay cho polling theo chu kỳ: không có yêu cầu hàng 
+đợi định kỳ 5 giây từ trình duyệt. 
+NFR-PERF-02. Tiến trình nền phải quét admission lịch hẹn và dọn vé hết hiệu lực mỗi 15 giây. 
+NFR-PERF-03. Dữ liệu danh sách phải được phân trang hoặc giới hạn: 12 tài khoản và 12 yêu cầu mỗi 
+trang, 50 vé lịch sử cho nhân viên, 20 vé lịch sử cho sinh viên; nhật ký AI phân trang phía máy chủ. 
+NFR-PERF-04. Truy vấn nghiệp vụ chính phải được hỗ trợ bởi chỉ mục: vé theo phòng ban/trạng thái/thời 
+điểm tạo, vé theo phòng ban/ngày/số thứ tự, lịch hẹn theo sinh viên và theo phòng ban, nhật ký AI theo 
+thời điểm, tính năng, trạng thái và mô hình. 
+NFR-PERF-05. Lời gọi nhà cung cấp AI phải có thời gian chờ tối đa cấu hình được (AI_TIMEOUT_MS, mặc 
+định 25.000 ms) và nạp embedding theo lô tối đa 20 văn bản. 
+NFR-PERF-06. Khi cần chạy nhiều tiến trình backend, hệ thống phải được bổ sung bus sự kiện/adapter 
+dùng chung và bộ giới hạn tần suất dùng chung trước khi triển khai (giới hạn hiện tại, xem Chương 9). 
+5.2 An toàn và bảo mật 
+NFR-SEC-01. Mật khẩu phải được băm bằng bcrypt với cost 12 và không bao giờ được trả về hoặc ghi log. 
+NFR-SEC-02. JWT phải được ký HS256 bằng JWT_SECRET; máy chủ phải từ chối hoạt động nếu biến này 
+chưa được cấu hình. 
+NFR-SEC-03. Phân quyền phải thực hiện ở tầng middleware theo vai trò, đọc lại trạng thái tài khoản và 
+sessionVersion từ cơ sở dữ liệu ở mỗi yêu cầu, kể cả trong lúc bắt tay WebSocket. 
+NFR-SEC-04. Luồng cấp lại mật khẩu không được tiết lộ email có tồn tại trong hệ thống hay không, phải 
+giới hạn tần suất và không gửi mật khẩu qua kênh điện tử. 
+NFR-SEC-05. Luồng OAuth phải dùng state ngẫu nhiên 32 byte đã băm, PKCE S256, nonce, cookie 
+httpOnly giới hạn đường dẫn, thời hạn giao dịch ngắn và mã đổi token dùng một lần; không ghi log đối 
+tượng yêu cầu/phản hồi của nhà cung cấp vì có thể chứa thông tin xác thực. 
+NFR-SEC-06. Khóa API Gemini và Google client secret chỉ được lưu ở backend; tệp .env bị loại khỏi Git và 
+tệp .env.example không chứa giá trị thật. 
+NFR-SEC-07. Dữ liệu từ trình duyệt phải được kiểm tra lại ở máy chủ: định danh hợp lệ, dịch vụ thuộc 
+phòng ban, thời lượng lấy từ cơ sở dữ liệu, độ dài ghi chú, kích thước tệp tải lên và kiểu nội dung. 
+NFR-SEC-08. Các phản hồi chứa dữ liệu cá nhân hoặc trạng thái phiên phải đặt Cache-Control: no-store. 
+NFR-SEC-09. Thông báo lỗi trả cho người dùng phải ở mức chung chung; chi tiết kỹ thuật chỉ ghi vào log 
+phía máy chủ. 
+NFR-SEC-10. Tài liệu kiến thức AI chỉ được chứa nội dung công khai dành cho sinh viên; dữ liệu cá nhân 
+không được đưa vào kho vector. 
+
+
+=== PAGE 21 ===
+SRS — Smart Queue and Service Appointment System  ·  Trang 21 / 32 
+5.3 Độ tin cậy và toàn vẹn dữ liệu 
+NFR-REL-01. Các ràng buộc nghiệp vụ trọng yếu phải được bảo đảm bằng chỉ mục của MongoDB, không 
+chỉ bằng kiểm tra ở tầng ứng dụng: 
+Chỉ mục 
+Ràng buộc bảo đảm 
+one_active_ticket_per_student 
+Mỗi sinh viên tối đa một vé waiting/called/serving trên toàn hệ 
+thống 
+department + serviceDate + number 
+(duy nhất) 
+Số thứ tự không trùng trong cùng phòng ban và cùng ngày 
+one_ticket_per_appointment 
+Mỗi lịch hẹn chỉ sinh ra một vé 
+one_current_ticket_per_staff 
+Mỗi nhân viên chỉ giữ một vé called/serving 
+appointment_department_minutes 
+Không hai lịch hẹn nào của cùng phòng ban chiếm cùng một phút 
+appointment_student_minutes 
+Không hai lịch hẹn nào của cùng sinh viên chồng giờ, kể cả khác 
+phòng ban 
+email (duy nhất), googleId (duy nhất, 
+thưa) 
+Không trùng tài khoản theo email hoặc theo định danh Google 
+requestId (duy nhất) 
+Mỗi yêu cầu AI chỉ có một bản ghi nhật ký 
+ 
+NFR-REL-02. Mọi chuyển trạng thái vé phải là cập nhật có điều kiện (so khớp trạng thái nguồn) và ghi lịch 
+sử trong cùng một thao tác ghi; xung đột trả về 409 thay vì ghi đè. 
+NFR-REL-03. Việc cấp số thứ tự phải nguyên tử; khoảng trống trong dãy số do yêu cầu thất bại là hành vi 
+được chấp nhận và không được tái sử dụng. 
+NFR-REL-04. Tiến trình quét phải có khả năng xử lý bù sau khi máy chủ khởi động lại (hủy vé quá hạn, tạo 
+vé cho lịch hẹn đến giờ, đồng bộ lại lịch hẹn có vé đã bị hủy). 
+NFR-REL-05. Hệ thống phải cung cấp script di trú chỉ mục lịch hẹn với chế độ xem trước (chỉ đọc) và chế 
+độ áp dụng; script phải kiểm tra sự tồn tại của hai chỉ mục đặt chỗ hiện hành, xác thực toàn bộ lịch hẹn 
+còn hiệu lực, chỉ xóa đúng ba chỉ mục cũ đã biết và dừng lại khi phát hiện bất thường. 
+NFR-REL-06. Khi quá trình nạp tài liệu bị gián đoạn, lần chạy lại phải hoàn tất phần dọn dẹp; nội dung và 
+cấu hình không đổi phải được bỏ qua mà không gọi lại nhà cung cấp. 
+5.4 Khả năng bảo trì và kiểm thử 
+NFR-MNT-01. Mã nguồn phải tách lớp rõ ràng: routes (giao tiếp HTTP), lib (quy tắc nghiệp vụ dùng 
+chung), models (lược đồ và chỉ mục), ai (truy xuất, sinh nội dung, ghi nhận chi phí) và frontend theo 
+pages/components/features/services. 
+NFR-MNT-02. Hệ thống phải có bộ kiểm thử tự động chạy bằng node --test, dùng cơ sở dữ liệu tạm có tên 
+riêng (smartqueue_test_*) và chỉ xóa đúng cơ sở dữ liệu đó khi kết thúc; dữ liệu thật của dự án không bị 
+thay đổi. 
+NFR-MNT-03. Kiểm thử liên quan AI phải mô phỏng (mock) nhà cung cấp Gemini để không phát sinh chi 
+phí và không phụ thuộc mạng. 
+NFR-MNT-04. Frontend phải kiểm tra kiểu bằng TypeScript và lint bằng ESLint trước khi đóng gói (tsc -b 
+&& vite build). 
+
+
+=== PAGE 22 ===
+SRS — Smart Queue and Service Appointment System  ·  Trang 22 / 32 
+NFR-MNT-05. Bảng đơn giá AI phải tập trung tại một tệp duy nhất kèm phiên bản; mỗi lời gọi lưu ảnh 
+chụp đơn giá để chi phí trong quá khứ không thay đổi khi cập nhật bảng giá. 
+5.5 Khả dụng, trợ năng và ngôn ngữ 
+NFR-USE-01. Giao diện phải hoạt động tốt trên màn hình máy tính và điện thoại, hỗ trợ điều hướng bằng 
+bàn phím và có nhãn trợ năng cho các điều khiển chính. 
+NFR-USE-02. Thông báo dành cho sinh viên trong phần trợ lý AI và các luồng đặt lịch phải bằng tiếng Việt; 
+hệ thống phải hiển thị cả tên phòng ban tiếng Anh và tiếng Việt. 
+NFR-USE-03. Khi trợ lý AI chưa được cấu hình hoặc tạm thời lỗi, giao diện phải nêu rõ trạng thái và vẫn 
+cho phép người dùng dùng form đặt lịch thủ công. 
+NFR-USE-04. Trạng thái rỗng và trạng thái lỗi phải có hướng dẫn hành động tiếp theo (ví dụ: tải lại hàng 
+đợi, lấy số mới, đặt lịch lại). 
+5.6 Quyền riêng tư và ghi nhận hoạt động AI 
+NFR-PRIV-01. Log của luồng AI chỉ được chứa mã yêu cầu, mô hình, phiên bản prompt, thời gian xử lý và 
+số token; không chứa câu hỏi, câu trả lời, danh tính hay thông tin xác thực. 
+NFR-PRIV-02. Tín hiệu realtime không được chứa dữ liệu cá nhân; mỗi client tự lấy dữ liệu trong phạm vi 
+quyền của mình. 
+NFR-PRIV-03. Nhật ký AI hiện không có cơ chế tự hết hạn; dữ liệu bắt đầu từ thời điểm triển khai tính 
+năng và không truy hồi log cũ trên console. 
+NFR-PRIV-04. Trợ lý AI không được truy cập lịch hẹn cá nhân, không thực hiện thay người dùng các hành 
+động tạo hoặc hủy, và không suy đoán trạng thái hàng đợi trực tiếp. 
+ 
+
+
